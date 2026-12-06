@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
-import { createCodexExecRunner } from '../lib/codex-exec-runner.mjs';
+import { createCodexExecRunner, resolveWorkerCodexBinary } from '../lib/codex-exec-runner.mjs';
+import { installCodexWorker, parseInstallerArgs, uninstallCodexWorker } from '../scripts/install-codex-worker.mjs';
 import { runCodexWorkerMcpServer } from '../scripts/codex-worker-mcp.mjs';
 
 function makeFakeChild() {
@@ -434,5 +435,84 @@ test('danger-full-access requires opt-in env flag and supports add_dirs on fork/
     runner.shutdown();
     fs.rmSync(tmpDir, { recursive: true, force: true });
     fs.rmSync(extraDir, { recursive: true, force: true });
+  }
+});
+
+test('resolveWorkerCodexBinary finds codex on POSIX PATH and respects CODEX_MCP_BIN', () => {
+  const posixBin = path.join('/usr/local/bin', 'codex');
+  const found = resolveWorkerCodexBinary(
+    { PATH: `/opt/custom/bin${path.delimiter}/usr/local/bin`, HOME: '/Users/tester' },
+    {
+      platform: 'darwin',
+      exists: p => p === posixBin,
+      access: () => {},
+    },
+  );
+  assert.equal(found, posixBin);
+
+  const override = resolveWorkerCodexBinary(
+    { CODEX_MCP_BIN: '/custom/path/codex' },
+    {
+      platform: 'linux',
+      exists: p => p === path.resolve('/custom/path/codex'),
+    },
+  );
+  assert.equal(override, path.resolve('/custom/path/codex'));
+});
+
+test('install-codex-worker safely merges mcp_config.json, preserves env on update, and uninstalls cleanly', () => {
+  const cfgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-worker-install-'));
+  const mcpPath = path.join(cfgDir, 'mcp_config.json');
+
+  try {
+    fs.writeFileSync(
+      mcpPath,
+      JSON.stringify({ mcpServers: { 'other-server': { command: 'python', args: ['a.py'] } }, extraField: true }, null, 2),
+      'utf8',
+    );
+
+    const parsed = parseInstallerArgs(['--allow-full-access', '--default-sandbox=workspace-write', '--max-concurrency', '1']);
+    assert.equal(parsed.allowFullAccess, true);
+    assert.equal(parsed.defaultSandbox, 'workspace-write');
+
+    const first = installCodexWorker({
+      configDir: cfgDir,
+      allowFullAccess: true,
+      allowedRoots: 'D:/code',
+      skipProbe: true,
+    });
+    assert.equal(first.action, 'installed');
+    assert.ok(fs.existsSync(first.skillDstPath));
+
+    const saved1 = JSON.parse(fs.readFileSync(mcpPath, 'utf8'));
+    assert.equal(saved1.extraField, true);
+    assert.deepEqual(saved1.mcpServers['other-server'], { command: 'python', args: ['a.py'] });
+    assert.equal(saved1.mcpServers['codex-worker'].env.CODEX_MCP_ALLOW_FULL_ACCESS, 'true');
+    assert.equal(saved1.mcpServers['codex-worker'].env.CODEX_MCP_ALLOWED_ROOTS, 'D:/code');
+
+    // Add custom key like OPENAI_API_KEY and rerun installer without flags; it must preserve custom keys.
+    saved1.mcpServers['codex-worker'].env.OPENAI_API_KEY = 'sk-test-placeholder';
+    fs.writeFileSync(mcpPath, JSON.stringify(saved1, null, 2), 'utf8');
+
+    const second = installCodexWorker({ configDir: cfgDir, skipProbe: true });
+    assert.equal(second.action, 'updated');
+    const saved2 = JSON.parse(fs.readFileSync(mcpPath, 'utf8'));
+    assert.equal(saved2.mcpServers['codex-worker'].env.OPENAI_API_KEY, 'sk-test-placeholder');
+    assert.equal(saved2.mcpServers['codex-worker'].env.CODEX_MCP_ALLOW_FULL_ACCESS, 'true');
+
+    // Uninstall removes only codex-worker and its skill.
+    const removed = uninstallCodexWorker({ configDir: cfgDir });
+    assert.equal(removed.removedMcp, true);
+    assert.equal(removed.removedSkill, true);
+    assert.equal(fs.existsSync(first.skillDstPath), false);
+    const saved3 = JSON.parse(fs.readFileSync(mcpPath, 'utf8'));
+    assert.equal(saved3.mcpServers['codex-worker'], undefined);
+    assert.deepEqual(saved3.mcpServers['other-server'], { command: 'python', args: ['a.py'] });
+
+    // Refuse to overwrite corrupted JSON.
+    fs.writeFileSync(mcpPath, '{ broken json', 'utf8');
+    assert.throws(() => installCodexWorker({ configDir: cfgDir, skipProbe: true }), /invalid JSON/i);
+  } finally {
+    fs.rmSync(cfgDir, { recursive: true, force: true });
   }
 });

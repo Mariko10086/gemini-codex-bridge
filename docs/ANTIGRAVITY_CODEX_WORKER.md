@@ -25,7 +25,32 @@
 
 ## 接入 Antigravity 客户端
 
-### 1. 配置 MCP Server
+### 方式一：一键安装 / 更新（推荐，Windows / macOS / Linux 通用）
+
+确保已安装 **Node.js 20+** 与 **Codex CLI**（并完成 `codex login`），无需 `npm install`，拉取仓库后运行一条命令即可自动合并 `~/.gemini/config/mcp_config.json`（保留其他 MCP 与自定义环境变量）并安装全局 Skill：
+
+```bash
+git clone https://github.com/Mariko10086/gemini-codex-bridge.git
+cd gemini-codex-bridge
+node scripts/install-codex-worker.mjs
+```
+
+常用可选参数：
+
+```bash
+# 如需允许按需传入 sandbox="danger-full-access"（Windows 调 WSL / GPU / 跨盘符写目录）
+node scripts/install-codex-worker.mjs --allow-full-access
+
+# 先预览变更而不写文件
+node scripts/install-codex-worker.mjs --dry-run
+
+# 卸载（仅移除 codex-worker 配置与全局 Skill，保留其他 MCP）
+node scripts/install-codex-worker.mjs --uninstall
+```
+
+完成后重启 Antigravity（或点击右上角 **Additional Options (`...`) > MCP Servers** 刷新）即可生效。后续升级只需在仓库目录 `git pull` 后再跑一次 `node scripts/install-codex-worker.mjs`（会自动保留你已配置好的环境变量）。
+
+### 方式二：手动配置 MCP Server
 
 在 `~/.gemini/config/mcp_config.json`（Windows：`C:\Users\<用户名>\.gemini\config\mcp_config.json`）的 `mcpServers` 中添加：
 
@@ -44,17 +69,15 @@
 }
 ```
 
-### 2. 安装配套全局 Skill（推荐）
+然后手动将本仓库的 `skills/codex-worker/SKILL.md` 复制到 `~/.gemini/config/skills/codex-worker/SKILL.md`。
 
-将本仓库的 `skills/codex-worker/SKILL.md` 复制到 `~/.gemini/config/skills/codex-worker/SKILL.md`，重启或在 Antigravity 中刷新 MCP Servers 后即可在任意工程中使用。
-
-### 3. 可选环境变量
+### 可选环境变量
 
 - `CODEX_MCP_DEFAULT_SANDBOX`：`read-only`（默认）或 `workspace-write`（不允许设为 `danger-full-access`）
 - `CODEX_MCP_ALLOW_FULL_ACCESS`：`true` / `false`（默认 `false`）；设为 `true` 后才允许单次调用显式传入 `sandbox="danger-full-access"`（用于 Windows 下调用 `wsl.exe`、启动本地 GPU 服务或跨盘符写入）
 - `CODEX_MCP_MAX_CONCURRENCY`：最大并发数，范围 `1`–`2`，默认 `1`
 - `CODEX_MCP_ALLOWED_ROOTS`：允许派活的工程根目录白名单，多个目录用 `;` 或 `,` 分隔（例如 `D:/code;D:/work`）
-- `CODEX_MCP_BIN`：手动指定原生 `codex.exe` 绝对路径（默认自动从 `PATH` 和 npm/pnpm/Volta shim 解析）
+- `CODEX_MCP_BIN`：手动指定 `codex` 可执行文件绝对路径（默认自动在 Windows 解析 `codex.exe`，在 macOS/Linux 解析 `PATH` 及常见目录中的 `codex`）
 - `OPENAI_API_KEY`：如希望走按量付费 API Key 而非个人订阅，直接在此传入即可
 
 ## 常见实战场景
