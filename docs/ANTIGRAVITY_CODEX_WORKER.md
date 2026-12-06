@@ -1,0 +1,80 @@
+# Antigravity ↔ Codex CLI 极简合规 MCP (`codex-worker`)
+
+这是一套面向 **Google Antigravity** 的极简、零外部 npm 依赖 Stdio MCP Server，让 Antigravity 可以直接把开发、调试、代码评审任务交给本机官方 **Codex CLI** 执行，并自动取回回复、查询已有会话与多轮续接，不再需要手工来回复制粘贴。
+
+## 合规与安全设计原则
+
+- **纯官方公开 CLI 接口**：仅调用官方 `codex exec --json` 与 `codex exec resume --json`，不依赖任何私有管道或未公开 Daemon RPC。
+- **零凭证接触**：代码不读取 `~/.codex/auth.json` 或任何 OAuth Token，全部由本机原生 `codex.exe` 自行完成认证与限流（同时兼容 `OPENAI_API_KEY`）。
+- **单并发护栏**：默认 `CODEX_MCP_MAX_CONCURRENCY=1`，一次只运行一个 Codex 任务，贴合个人人机协同节奏，避免高并发触发速率风控。
+- **纯本地 Stdio**：不开启任何 HTTP / WebSocket 监听端口，不作为第三方代理。
+- **安全沙箱**：仅允许 `read-only`（默认）与 `workspace-write`（自动启用 `--approve-for-me`），不暴露 `--dangerously-bypass-approvals-and-sandbox`；支持 `worktree: true` 隔离文件修改。
+
+## 工具清单
+
+| 工具 | 作用 |
+|---|---|
+| `codex_sessions` | 按工程目录 `cwd`（只读）查找本地已有 Codex 会话列表（按最近活跃时间倒序，含 `thread_id` 与标题） |
+| `codex_run` | 启动新任务（`codex exec --json`），支持 `read-only` / `workspace-write`、`worktree`、`model`、`wait_seconds` |
+| `codex_resume` | 按 `thread_id` 或 `use_last: true`（`codex exec resume --last`）续接已有/最新 Codex 会话 |
+| `codex_wait` | 分段等待运行中的 `job_id` 完成（单次最多 45s，防止 MCP 客户端超时） |
+| `codex_status` | 非阻塞查询单个任务进度事件与最终回复，或列出最近任务 |
+| `codex_cancel` | 中止运行中的 Codex 任务 |
+| `codex_doctor` | 只读检查原生 `codex.exe` 路径、版本、并发护栏与目录白名单 |
+
+## 接入 Antigravity 客户端
+
+### 1. 配置 MCP Server
+
+在 `~/.gemini/config/mcp_config.json`（Windows：`C:\Users\<用户名>\.gemini\config\mcp_config.json`）的 `mcpServers` 中添加：
+
+```json
+{
+  "mcpServers": {
+    "codex-worker": {
+      "command": "node",
+      "args": ["<仓库路径>/scripts/codex-worker-mcp.mjs"],
+      "env": {
+        "CODEX_MCP_DEFAULT_SANDBOX": "read-only",
+        "CODEX_MCP_MAX_CONCURRENCY": "1"
+      }
+    }
+  }
+}
+```
+
+### 2. 安装配套全局 Skill（推荐）
+
+将本仓库的 `skills/codex-worker/SKILL.md` 复制到 `~/.gemini/config/skills/codex-worker/SKILL.md`，重启或在 Antigravity 中刷新 MCP Servers 后即可在任意工程中使用。
+
+### 3. 可选环境变量
+
+- `CODEX_MCP_DEFAULT_SANDBOX`：`read-only`（默认）或 `workspace-write`
+- `CODEX_MCP_MAX_CONCURRENCY`：最大并发数，范围 `1`–`2`，默认 `1`
+- `CODEX_MCP_ALLOWED_ROOTS`：允许派活的工程根目录白名单，多个目录用 `;` 或 `,` 分隔（例如 `D:/code;D:/work`）
+- `CODEX_MCP_BIN`：手动指定原生 `codex.exe` 绝对路径（默认自动从 `PATH` 和 npm/pnpm/Volta shim 解析）
+- `OPENAI_API_KEY`：如希望走按量付费 API Key 而非个人订阅，直接在此传入即可
+
+## 常见实战场景
+
+### 1. 接管已在 Codex CLI 运行很久的老会话
+
+无需手抄 UUID，直接在 Antigravity 中说：
+
+- 先查再续接：调用 `codex_sessions({ cwd: "<工程路径>" })` 列出该工程下最近活跃的会话（带 `thread_id`、标题和更新时间），再调用 `codex_resume({ thread_id, cwd, prompt })` 接着原上下文继续执行。
+- 单会话快捷续接：直接调用 `codex_resume({ use_last: true, cwd: "<工程路径>", prompt })`（底层走官方 `codex exec resume --last`），自动命中该目录最新的会话并返回解析出的 `thread_id`。
+
+### 2. Codex CLI 更换了新会话 ID（如 `/new`）后如何切换
+
+只需让 Antigravity 重新调用 `codex_sessions({ cwd })` 刷新列表（新会话只要发过消息就会排在第一位），或直接用 `codex_resume({ use_last: true, cwd, prompt })` 自动切换到最新会话。
+
+### 3. 与交互式终端（TUI）协同与防文件冲突建议
+
+- **TUI 终端刷新说明**：`codex exec resume` 会把本轮交互写入对应会话的历史记录，但已打开的交互式 `codex` 终端窗口不会实时刷新画面；如需手动接管，可在工程目录重新执行 `codex resume <thread_id>`（或 `codex resume --last`）读取完整上下文。
+- **并发编辑隔离**：当 Antigravity 与 Codex 需要同时改动同一仓库时，建议在 `codex_run` / `codex_resume` 中传入 `worktree: true`，让 Codex 在独立 Git worktree 中修改，完成后再 review 合并。
+
+## 验证测试
+
+```powershell
+node --test test/codex-worker-mcp.test.mjs
+```

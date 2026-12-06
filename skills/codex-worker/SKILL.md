@@ -1,0 +1,38 @@
+---
+name: codex-worker
+description: Delegate focused coding, debugging, or code-review tasks to your local official Codex CLI via the codex-worker MCP server, attach to existing or newly switched Codex sessions by project cwd, inspect progress, and continue multi-turn sessions without copy-pasting.
+---
+
+# Codex CLI Worker (Antigravity ↔ Codex)
+
+Use the `codex-worker` MCP tools to collaborate with your local official **Codex CLI** (`codex exec` / `codex exec resume`) on the same repository without manually copying prompts or replies back and forth.
+
+## Connecting to an Existing or Switched Codex Session
+
+1. **Discover sessions for the current project (`codex_sessions`)**
+   - Call `codex_sessions({ cwd: "<project_root>" })` to list existing Codex CLI sessions for this workspace sorted by most recently updated (`thread_id`, `title`, `updated_at`).
+   - Always call `codex_sessions({ cwd })` again if the user says they switched to a new Codex session (`/new`) or resumed another session in Codex CLI.
+
+2. **Continue an existing session (`codex_resume`)**
+   - Preferred: pass the exact `thread_id` returned by `codex_sessions` (`codex_resume({ thread_id, cwd, prompt })`).
+   - Shortcut when there is only one active thread in the project or after switching to a new session: pass `use_last: true` (`codex_resume({ use_last: true, cwd, prompt })`), which runs official `codex exec resume --last` and returns the resolved `thread_id` for subsequent turns.
+   - Note on live TUI terminals: `codex exec resume` writes the new turn into the saved session history, but an already-open interactive Codex TUI window will not live-refresh that turn until the user re-enters it with `codex resume <thread_id>`.
+
+## Starting a Fresh Task (`codex_run`)
+
+1. **Choose the right sandbox & isolation**
+   - Code review, debugging analysis, architecture Q&A → `sandbox: "read-only"` (default).
+   - Writing code, fixing bugs, running tests → `sandbox: "workspace-write"`.
+   - If Antigravity and Codex will edit files in the same repo at the same time, pass `worktree: true` so Codex works in an isolated Git worktree.
+
+2. **Handle long-running tasks without timing out**
+   - Keep `wait_seconds` between `20` and `40` (max `45`).
+   - If `status` is `"running"`, call `codex_wait({ job_id, timeout_seconds: 30 })` until `status` becomes `"completed"` or `"failed"`.
+   - Use `codex_status({ job_id })` for a non-blocking peek at recent events.
+   - Single-concurrency guardrail (`max_concurrency = 1`) is active by default: wait for or cancel (`codex_cancel`) the active job before launching a second one.
+
+3. **Review before accepting edits**
+   - After Codex completes a `workspace-write` task, inspect `last_message` and verify actual workspace changes (`git diff` / tests) before concluding or merging a worktree.
+
+4. **Troubleshooting (`codex_doctor`)**
+   - Run `codex_doctor` once if Codex fails to start; it verifies the native `codex.exe` path and version without reading any credential files.
