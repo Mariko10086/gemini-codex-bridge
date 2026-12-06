@@ -1,4 +1,26 @@
-# Claude–Codex Bridge
+# Gemini (Antigravity) ↔ Codex CLI (`codex-worker` MCP)
+
+极简、零外部 npm 依赖、跨平台（Windows / macOS / Linux）的合规 Stdio MCP Server，让 **Google Antigravity** 直接调用本机官方 **Codex CLI**（`codex exec` / `resume` / `fork`），无需手工来回复制粘贴。详细说明见 [docs/ANTIGRAVITY_CODEX_WORKER.md](docs/ANTIGRAVITY_CODEX_WORKER.md)。
+
+### 一句话让 Antigravity 自动安装部署
+
+在新电脑上打开 Antigravity（前提：已安装 Node.js 20+ 与 Codex CLI 并已 `codex login`），直接发送下面这段话即可自动完成安装与验证：
+
+> 帮我从 `https://github.com/Mariko10086/gemini-codex-bridge.git` 拉取代码到本机固定目录（例如 `~/tools/gemini-codex-bridge` 或 `D:/code/gemini-codex-bridge`），按 `docs/ANTIGRAVITY_CODEX_WORKER.md` 运行 `node scripts/install-codex-worker.mjs --allow-full-access` 完成 `codex-worker` MCP 和全局 Skill 的一键安装，再运行 `node --test test/codex-worker-mcp.test.mjs` 验证通过，最后汇报安装路径、本机 Codex CLI 版本以及是否需要刷新/重启 Antigravity。
+
+*(如不需要允许按需调用 WSL / GPU / 跨盘符写目录，去掉 `--allow-full-access` 即可。)*
+
+### 命令行一键安装
+
+```bash
+git clone https://github.com/Mariko10086/gemini-codex-bridge.git
+cd gemini-codex-bridge
+node scripts/install-codex-worker.mjs
+```
+
+---
+
+# Claude–Codex Bridge (Upstream)
 
 [![Windows and macOS CI](https://github.com/KeeVeeG/claude-codex-bridge/actions/workflows/test.yml/badge.svg)](https://github.com/KeeVeeG/claude-codex-bridge/actions/workflows/test.yml)
 

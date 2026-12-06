@@ -25,6 +25,14 @@
 
 ## 接入 Antigravity 客户端
 
+### 方式零：一句话让 Antigravity 自动安装部署
+
+在新电脑上打开 Antigravity（前提：已安装 Node.js 20+ 与 Codex CLI 并已 `codex login`），直接发送下面这段话即可自动完成拉取、安装与验证：
+
+> 帮我从 `https://github.com/Mariko10086/gemini-codex-bridge.git` 拉取代码到本机固定目录（例如 `~/tools/gemini-codex-bridge` 或 `D:/code/gemini-codex-bridge`），按 `docs/ANTIGRAVITY_CODEX_WORKER.md` 运行 `node scripts/install-codex-worker.mjs --allow-full-access` 完成 `codex-worker` MCP 和全局 Skill 的一键安装，再运行 `node --test test/codex-worker-mcp.test.mjs` 验证通过，最后汇报安装路径、本机 Codex CLI 版本以及是否需要刷新/重启 Antigravity。
+
+*(如不需要允许按需调用 WSL / GPU / 跨盘符写目录，去掉 `--allow-full-access` 即可。)*
+
 ### 方式一：一键安装 / 更新（推荐，Windows / macOS / Linux 通用）
 
 确保已安装 **Node.js 20+** 与 **Codex CLI**（并完成 `codex login`），无需 `npm install`，拉取仓库后运行一条命令即可自动合并 `~/.gemini/config/mcp_config.json`（保留其他 MCP 与自定义环境变量）并安装全局 Skill：
