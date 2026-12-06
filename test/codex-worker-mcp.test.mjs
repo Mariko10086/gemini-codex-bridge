@@ -120,6 +120,7 @@ test('codex_run parses JSONL events, writes prompt to stdin, and reads -o output
     assert.equal(result.usage.output_tokens, 20);
     assert.equal(capturedChild.stdinText, 'Inspect README');
     assert.ok(capturedArgs.includes('--approve-for-me'));
+    assert.ok(!capturedArgs.includes('-s') && !capturedArgs.includes('--sandbox'), 'workspace-write must not combine -s/--sandbox with --approve-for-me');
     assert.ok(capturedArgs.includes('--worktree'));
     assert.equal(capturedArgs.at(-1), '-');
   } finally {
@@ -232,7 +233,7 @@ test('MCP stdio protocol handles initialize, tools/list, codex_doctor, and codex
 
     const listRes = await mcp.request(2, 'tools/list');
     const names = listRes.result.tools.map(t => t.name);
-    assert.deepEqual(names, ['codex_run', 'codex_resume', 'codex_sessions', 'codex_status', 'codex_wait', 'codex_cancel', 'codex_doctor']);
+    assert.deepEqual(names, ['codex_run', 'codex_resume', 'codex_fork', 'codex_sessions', 'codex_status', 'codex_wait', 'codex_cancel', 'codex_doctor']);
 
     const docRes = await mcp.request(3, 'tools/call', { name: 'codex_doctor', arguments: {} });
     assert.equal(docRes.result.structuredContent.ready, true);
@@ -324,5 +325,62 @@ test('codex_sessions filters by cwd with titles and codex_resume supports use_la
     fs.rmSync(codexHome, { recursive: true, force: true });
     fs.rmSync(projA, { recursive: true, force: true });
     fs.rmSync(projB, { recursive: true, force: true });
+  }
+});
+
+test('codex_fork branches session context and active writer conflict gives actionable guidance', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-worker-fork-'));
+  let capturedArgs = null;
+  let mode = 'conflict';
+
+  const runner = createCodexExecRunner({
+    resolveBinary: () => 'C:\\fake\\codex.exe',
+    spawnImpl: (_exe, args) => {
+      capturedArgs = args;
+      const child = makeFakeChild();
+      setImmediate(() => {
+        if (mode === 'conflict') {
+          child.stderr.write('Error: thread-store conflict: already has an active writer\n');
+          child.emit('close', 1);
+        } else {
+          child.stdout.write(`${JSON.stringify({ type: 'thread.started', thread_id: 'forked-9999' })}\n`);
+          child.stdout.write(`${JSON.stringify({ type: 'item.completed', item: { id: 'i1', type: 'agent_message', text: 'forked ok' } })}\n`);
+          child.emit('close', 0);
+        }
+      });
+      return child;
+    },
+  });
+
+  try {
+    const failed = await runner.resumeTask({
+      thread_id: 'origin-1111',
+      prompt: 'Try resume while open',
+      cwd: tmpDir,
+      wait_seconds: 5,
+    });
+    assert.equal(failed.status, 'failed');
+    assert.match(failed.error, /codex_fork/);
+    assert.match(failed.error, /active writer lock/);
+
+    mode = 'fork';
+    const forked = await runner.forkTask({
+      thread_id: 'origin-1111',
+      prompt: 'Continue on forked branch',
+      cwd: tmpDir,
+      sandbox: 'workspace-write',
+      wait_seconds: 5,
+    });
+    assert.equal(forked.status, 'completed');
+    assert.equal(forked.thread_id, 'forked-9999');
+    assert.equal(forked.last_message, 'forked ok');
+    assert.equal(capturedArgs[0], 'exec');
+    assert.equal(capturedArgs[1], 'fork');
+    assert.ok(capturedArgs.includes('sandbox_mode="workspace-write"'));
+    assert.equal(capturedArgs.at(-2), 'origin-1111');
+    assert.equal(capturedArgs.at(-1), '-');
+  } finally {
+    runner.shutdown();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

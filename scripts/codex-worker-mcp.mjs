@@ -151,6 +151,72 @@ export const TOOLS = [
     },
   },
   {
+    name: 'codex_fork',
+    title: 'Fork an existing Codex CLI session',
+    description:
+      'Fork an existing Codex session (`codex exec fork <thread_id>`) into a new thread_id while inheriting its full conversation context. Ideal when the original session is currently open in a Codex window and holds an active writer lock.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        thread_id: {
+          type: 'string',
+          minLength: 1,
+          description: 'Source Codex thread_id from codex_sessions to fork.',
+        },
+        prompt: {
+          type: 'string',
+          minLength: 1,
+          description: 'Task instructions to run in the newly forked session (passed via stdin).',
+        },
+        cwd: {
+          type: 'string',
+          minLength: 1,
+          description: 'Absolute path to the project directory.',
+        },
+        sandbox: {
+          type: 'string',
+          enum: ALLOWED_SANDBOXES,
+          description: 'Optional sandbox policy override ("read-only" or "workspace-write").',
+        },
+        model: {
+          type: 'string',
+          minLength: 1,
+          description: 'Optional model override for this turn.',
+        },
+        worktree: {
+          type: 'boolean',
+          default: false,
+          description: 'Run the forked session in a new managed Git worktree.',
+        },
+        skip_git_repo_check: {
+          type: 'boolean',
+          default: false,
+          description: 'Allow running outside a Git repository.',
+        },
+        ephemeral: {
+          type: 'boolean',
+          default: false,
+          description: 'Do not persist the forked session to disk.',
+        },
+        wait_seconds: {
+          type: 'integer',
+          minimum: 0,
+          maximum: MAX_WAIT_SECONDS,
+          default: DEFAULT_WAIT_SECONDS,
+          description: `Seconds to wait before returning running status (0-${MAX_WAIT_SECONDS}, default ${DEFAULT_WAIT_SECONDS}).`,
+        },
+      },
+      required: ['thread_id', 'prompt', 'cwd'],
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+  },
+  {
     name: 'codex_sessions',
     title: 'List local Codex CLI sessions',
     description:
@@ -386,6 +452,8 @@ export async function runCodexWorkerMcpServer({
         return runner.startTask(args, { signal });
       case 'codex_resume':
         return runner.resumeTask(args, { signal });
+      case 'codex_fork':
+        return runner.forkTask(args, { signal });
       case 'codex_sessions':
         return runner.listSessions(args);
       case 'codex_status':
@@ -462,6 +530,7 @@ export async function runCodexWorkerMcpServer({
           instructions:
             'Use codex_sessions({ cwd }) first if the user already has an ongoing Codex CLI conversation in this project or recently switched to a new session ID. ' +
             'Use codex_resume({ thread_id, cwd, prompt }) (or use_last=true for the latest session in cwd) to continue an existing Codex conversation, or codex_run to start a fresh task. ' +
+            'If codex_resume reports an active writer lock ("already has an active writer") because the user still has that Codex window open, use codex_fork({ thread_id, cwd, prompt }) to inherit its full context on a new thread_id without closing the user’s window, or ask the user to close that window first. ' +
             'Use sandbox="read-only" for analysis/review and sandbox="workspace-write" (optionally with worktree=true) for edits. ' +
             'If a call returns status="running", poll patiently with codex_wait using the returned job_id instead of starting duplicate tasks (single-concurrency guardrail is active).',
         }),

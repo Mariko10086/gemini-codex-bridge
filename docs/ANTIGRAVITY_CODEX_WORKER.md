@@ -15,8 +15,9 @@
 | 工具 | 作用 |
 |---|---|
 | `codex_sessions` | 按工程目录 `cwd`（只读）查找本地已有 Codex 会话列表（按最近活跃时间倒序，含 `thread_id` 与标题） |
-| `codex_run` | 启动新任务（`codex exec --json`），支持 `read-only` / `workspace-write`、`worktree`、`model`、`wait_seconds` |
+| `codex_run` | 启动新任务（`codex exec --json`），支持 `read-only`（`-s read-only`）/ `workspace-write`（`--approve-for-me`）、`worktree`、`model`、`wait_seconds` |
 | `codex_resume` | 按 `thread_id` 或 `use_last: true`（`codex exec resume --last`）续接已有/最新 Codex 会话 |
+| `codex_fork` | 按 `thread_id` 分叉已有会话（`codex exec fork`），完整继承原对话上下文并生成新 `thread_id`；适合原会话正被打开的 Codex 窗口持有写锁时使用 |
 | `codex_wait` | 分段等待运行中的 `job_id` 完成（单次最多 45s，防止 MCP 客户端超时） |
 | `codex_status` | 非阻塞查询单个任务进度事件与最终回复，或列出最近任务 |
 | `codex_cancel` | 中止运行中的 Codex 任务 |
@@ -68,7 +69,14 @@
 
 只需让 Antigravity 重新调用 `codex_sessions({ cwd })` 刷新列表（新会话只要发过消息就会排在第一位），或直接用 `codex_resume({ use_last: true, cwd, prompt })` 自动切换到最新会话。
 
-### 3. 与交互式终端（TUI）协同与防文件冲突建议
+### 3. 遇到会话写锁冲突（`already has an active writer`）怎么办
+
+如果该 `thread_id` 正在你打开的 Codex CLI / Desktop 窗口里活跃，`codex_resume` 会命中 Codex 的单写者锁保护。你有两种选择：
+
+- **不关原窗口（推荐）**：改用 `codex_fork({ thread_id, cwd, prompt, sandbox: "workspace-write" })`——走官方 `codex exec fork`，直接复制继承原会话完整上下文到一条新 `thread_id` 上继续干活，不与当前开着的窗口争抢写锁。
+- **直接写回原会话**：先关闭占用该会话的 Codex 窗口释放写锁，再重试 `codex_resume`。
+
+### 4. 与交互式终端（TUI）协同与防文件冲突建议
 
 - **TUI 终端刷新说明**：`codex exec resume` 会把本轮交互写入对应会话的历史记录，但已打开的交互式 `codex` 终端窗口不会实时刷新画面；如需手动接管，可在工程目录重新执行 `codex resume <thread_id>`（或 `codex resume --last`）读取完整上下文。
 - **并发编辑隔离**：当 Antigravity 与 Codex 需要同时改动同一仓库时，建议在 `codex_run` / `codex_resume` 中传入 `worktree: true`，让 Codex 在独立 Git worktree 中修改，完成后再 review 合并。

@@ -1,11 +1,11 @@
 ---
 name: codex-worker
-description: Delegate focused coding, debugging, or code-review tasks to your local official Codex CLI via the codex-worker MCP server, attach to existing or newly switched Codex sessions by project cwd, inspect progress, and continue multi-turn sessions without copy-pasting.
+description: Delegate focused coding, debugging, or code-review tasks to your local official Codex CLI via the codex-worker MCP server, attach to or fork existing/newly switched Codex sessions by project cwd, inspect progress, and continue multi-turn sessions without copy-pasting.
 ---
 
 # Codex CLI Worker (Antigravity ↔ Codex)
 
-Use the `codex-worker` MCP tools to collaborate with your local official **Codex CLI** (`codex exec` / `codex exec resume`) on the same repository without manually copying prompts or replies back and forth.
+Use the `codex-worker` MCP tools to collaborate with your local official **Codex CLI** (`codex exec` / `codex exec resume` / `codex exec fork`) on the same repository without manually copying prompts or replies back and forth.
 
 ## Connecting to an Existing or Switched Codex Session
 
@@ -16,13 +16,16 @@ Use the `codex-worker` MCP tools to collaborate with your local official **Codex
 2. **Continue an existing session (`codex_resume`)**
    - Preferred: pass the exact `thread_id` returned by `codex_sessions` (`codex_resume({ thread_id, cwd, prompt })`).
    - Shortcut when there is only one active thread in the project or after switching to a new session: pass `use_last: true` (`codex_resume({ use_last: true, cwd, prompt })`), which runs official `codex exec resume --last` and returns the resolved `thread_id` for subsequent turns.
-   - Note on live TUI terminals: `codex exec resume` writes the new turn into the saved session history, but an already-open interactive Codex TUI window will not live-refresh that turn until the user re-enters it with `codex resume <thread_id>`.
+
+3. **Handling active writer lock (`already has an active writer`) with `codex_fork`**
+   - If the user still has that Codex session open in a terminal/Desktop window, `codex_resume` will fail with a write-lock conflict (`already has an active writer`).
+   - Use **`codex_fork({ thread_id, cwd, prompt, sandbox })`** (official `codex exec fork`) to branch off the full conversation context onto a fresh `thread_id` **without closing the user's open Codex window**, or ask the user to close that Codex window first if they explicitly want writes appended to the original thread.
 
 ## Starting a Fresh Task (`codex_run`)
 
 1. **Choose the right sandbox & isolation**
    - Code review, debugging analysis, architecture Q&A → `sandbox: "read-only"` (default).
-   - Writing code, fixing bugs, running tests → `sandbox: "workspace-write"`.
+   - Writing code, fixing bugs, running tests → `sandbox: "workspace-write"` (uses `--approve-for-me` cleanly on codex-cli 0.174+).
    - If Antigravity and Codex will edit files in the same repo at the same time, pass `worktree: true` so Codex works in an isolated Git worktree.
 
 2. **Handle long-running tasks without timing out**
