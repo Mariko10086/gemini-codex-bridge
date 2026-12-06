@@ -8,7 +8,7 @@
 - **零凭证接触**：代码不读取 `~/.codex/auth.json` 或任何 OAuth Token，全部由本机原生 `codex.exe` 自行完成认证与限流（同时兼容 `OPENAI_API_KEY`）。
 - **单并发护栏**：默认 `CODEX_MCP_MAX_CONCURRENCY=1`，一次只运行一个 Codex 任务，贴合个人人机协同节奏，避免高并发触发速率风控。
 - **纯本地 Stdio**：不开启任何 HTTP / WebSocket 监听端口，不作为第三方代理。
-- **安全沙箱**：仅允许 `read-only`（默认）与 `workspace-write`（自动启用 `--approve-for-me`），不暴露 `--dangerously-bypass-approvals-and-sandbox`；支持 `worktree: true` 隔离文件修改。
+- **安全沙箱**：默认仅启用 `read-only`（只读）与 `workspace-write`（工作区可写，支持 `add_dirs` 授权额外可写目录和 `worktree: true` 隔离改动）；当 Windows 上需要调用 WSL / GPU 服务或跨盘符读写时，可通过 `CODEX_MCP_ALLOW_FULL_ACCESS=true` 显式 opt-in 开放 `sandbox="danger-full-access"`（绝不作为默认值）。
 
 ## 工具清单
 
@@ -50,7 +50,8 @@
 
 ### 3. 可选环境变量
 
-- `CODEX_MCP_DEFAULT_SANDBOX`：`read-only`（默认）或 `workspace-write`
+- `CODEX_MCP_DEFAULT_SANDBOX`：`read-only`（默认）或 `workspace-write`（不允许设为 `danger-full-access`）
+- `CODEX_MCP_ALLOW_FULL_ACCESS`：`true` / `false`（默认 `false`）；设为 `true` 后才允许单次调用显式传入 `sandbox="danger-full-access"`（用于 Windows 下调用 `wsl.exe`、启动本地 GPU 服务或跨盘符写入）
 - `CODEX_MCP_MAX_CONCURRENCY`：最大并发数，范围 `1`–`2`，默认 `1`
 - `CODEX_MCP_ALLOWED_ROOTS`：允许派活的工程根目录白名单，多个目录用 `;` 或 `,` 分隔（例如 `D:/code;D:/work`）
 - `CODEX_MCP_BIN`：手动指定原生 `codex.exe` 绝对路径（默认自动从 `PATH` 和 npm/pnpm/Volta shim 解析）

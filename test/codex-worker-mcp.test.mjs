@@ -384,3 +384,55 @@ test('codex_fork branches session context and active writer conflict gives actio
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('danger-full-access requires opt-in env flag and supports add_dirs on fork/resume', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-worker-full-'));
+  const extraDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-worker-extra-'));
+  const calls = [];
+
+  const runner = createCodexExecRunner({
+    env: { ...process.env, CODEX_MCP_DEFAULT_SANDBOX: 'danger-full-access', CODEX_MCP_ALLOW_FULL_ACCESS: 'true' },
+    resolveBinary: () => 'C:\\fake\\codex.exe',
+    execFileImpl: (_exe, _args, _opts, cb) => cb(null, 'codex-cli 0.174.0\n', ''),
+    spawnImpl: (_exe, args) => {
+      calls.push(args);
+      const child = makeFakeChild();
+      setImmediate(() => {
+        child.stdout.write(`${JSON.stringify({ type: 'thread.started', thread_id: 'full-1234' })}\n`);
+        child.stdout.write(`${JSON.stringify({ type: 'item.completed', item: { id: 'i1', type: 'agent_message', text: 'ok' } })}\n`);
+        child.emit('close', 0);
+      });
+      return child;
+    },
+  });
+
+  try {
+    const doc = await runner.doctor();
+    assert.equal(doc.default_sandbox, 'read-only');
+    assert.equal(doc.allow_full_access, true);
+
+    await runner.startTask({
+      prompt: 'Run WSL GPU server',
+      cwd: tmpDir,
+      sandbox: 'danger-full-access',
+      wait_seconds: 5,
+    });
+    assert.ok(calls[0].includes('-s') && calls[0].includes('danger-full-access'));
+    assert.ok(!calls[0].includes('--approve-for-me'));
+
+    await runner.forkTask({
+      thread_id: 'origin-1111',
+      prompt: 'Fork with WSL and extra dir',
+      cwd: tmpDir,
+      sandbox: 'danger-full-access',
+      add_dirs: [extraDir],
+      wait_seconds: 5,
+    });
+    assert.ok(calls[1].includes('sandbox_mode="danger-full-access"'));
+    assert.ok(calls[1].some(arg => arg.startsWith('sandbox_workspace_write.writable_roots=')));
+  } finally {
+    runner.shutdown();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    fs.rmSync(extraDir, { recursive: true, force: true });
+  }
+});

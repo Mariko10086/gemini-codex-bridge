@@ -25,7 +25,8 @@ Use the `codex-worker` MCP tools to collaborate with your local official **Codex
 
 1. **Choose the right sandbox & isolation**
    - Code review, debugging analysis, architecture Q&A → `sandbox: "read-only"` (default).
-   - Writing code, fixing bugs, running tests → `sandbox: "workspace-write"` (uses `--approve-for-me` cleanly on codex-cli 0.174+).
+   - Writing code, fixing bugs, running tests within the repo → `sandbox: "workspace-write"` (add `add_dirs: ["D:/extra-data"]` if Codex only needs write access to an extra directory outside `cwd`).
+   - Windows tasks that must invoke `wsl.exe`, start local GPU/network services, or write across drives → explicitly pass `sandbox: "danger-full-access"` (only when the user asks for such execution and `CODEX_MCP_ALLOW_FULL_ACCESS=true` is enabled in `mcp_config.json`; never use it for ordinary read-only or repo-only edits).
    - If Antigravity and Codex will edit files in the same repo at the same time, pass `worktree: true` so Codex works in an isolated Git worktree.
 
 2. **Handle long-running tasks without timing out**

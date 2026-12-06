@@ -39,7 +39,7 @@ export const TOOLS = [
           type: 'string',
           enum: ALLOWED_SANDBOXES,
           description:
-            'Sandbox policy: "read-only" for analysis/review (default) or "workspace-write" for editing code and running tests.',
+            'Sandbox policy: "read-only" for analysis/review (default), "workspace-write" for editing files in cwd, or "danger-full-access" (requires CODEX_MCP_ALLOW_FULL_ACCESS=true) when the task must invoke WSL, GPU services, or write outside cwd.',
         },
         model: {
           type: 'string',
@@ -115,7 +115,8 @@ export const TOOLS = [
         sandbox: {
           type: 'string',
           enum: ALLOWED_SANDBOXES,
-          description: 'Optional sandbox policy override for the resumed turn.',
+          description:
+            'Optional sandbox policy override ("read-only", "workspace-write", or opt-in "danger-full-access" for WSL/GPU/cross-drive tasks).',
         },
         model: {
           type: 'string',
@@ -126,6 +127,11 @@ export const TOOLS = [
           type: 'boolean',
           default: false,
           description: 'Run in a new managed Git worktree.',
+        },
+        add_dirs: {
+          type: 'array',
+          items: { type: 'string', minLength: 1 },
+          description: 'Optional extra writable directories (applied via sandbox_workspace_write.writable_roots).',
         },
         skip_git_repo_check: {
           type: 'boolean',
@@ -176,7 +182,8 @@ export const TOOLS = [
         sandbox: {
           type: 'string',
           enum: ALLOWED_SANDBOXES,
-          description: 'Optional sandbox policy override ("read-only" or "workspace-write").',
+          description:
+            'Optional sandbox policy override ("read-only", "workspace-write", or opt-in "danger-full-access" for WSL/GPU/cross-drive tasks).',
         },
         model: {
           type: 'string',
@@ -187,6 +194,11 @@ export const TOOLS = [
           type: 'boolean',
           default: false,
           description: 'Run the forked session in a new managed Git worktree.',
+        },
+        add_dirs: {
+          type: 'array',
+          items: { type: 'string', minLength: 1 },
+          description: 'Optional extra writable directories (applied via sandbox_workspace_write.writable_roots).',
         },
         skip_git_repo_check: {
           type: 'boolean',
@@ -531,7 +543,7 @@ export async function runCodexWorkerMcpServer({
             'Use codex_sessions({ cwd }) first if the user already has an ongoing Codex CLI conversation in this project or recently switched to a new session ID. ' +
             'Use codex_resume({ thread_id, cwd, prompt }) (or use_last=true for the latest session in cwd) to continue an existing Codex conversation, or codex_run to start a fresh task. ' +
             'If codex_resume reports an active writer lock ("already has an active writer") because the user still has that Codex window open, use codex_fork({ thread_id, cwd, prompt }) to inherit its full context on a new thread_id without closing the user’s window, or ask the user to close that window first. ' +
-            'Use sandbox="read-only" for analysis/review and sandbox="workspace-write" (optionally with worktree=true) for edits. ' +
+            'Use sandbox="read-only" for analysis/review, sandbox="workspace-write" (with optional add_dirs/worktree) for repo edits, and sandbox="danger-full-access" ONLY when the user explicitly needs WSL, GPU services, or cross-drive execution (requires CODEX_MCP_ALLOW_FULL_ACCESS=true). ' +
             'If a call returns status="running", poll patiently with codex_wait using the returned job_id instead of starting duplicate tasks (single-concurrency guardrail is active).',
         }),
       );
